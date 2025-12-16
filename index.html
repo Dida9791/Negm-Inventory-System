@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Negm Inventory - Secure Access</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6; color: #333; padding: 20px;
+            display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0;
+        }
+
+        .container {
+            background-color: #ffffff; padding: 30px 40px; border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1); max-width: 600px; width: 100%;
+        }
+
+        .logo-area { text-align: center; margin-bottom: 25px; }
+        .logo-area img { width: 100px; height: auto; }
+
+        /* Login Styles */
+        #login-form { text-align: center; }
+        .login-input { margin-bottom: 15px; padding: 12px; width: 100%; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        .login-btn { background-color: #333; color: white; padding: 12px; width: 100%; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+
+        .back-btn {
+            background: #eee; border: 1px solid #ccc; padding: 8px 15px;
+            cursor: pointer; border-radius: 5px; font-weight: bold; display: block; margin-bottom: 20px; width: fit-content;
+        }
+
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 20px; }
+        .dash-btn {
+            padding: 30px 10px; font-size: 1.1em; font-weight: bold;
+            border: none; border-radius: 10px; cursor: pointer; color: white;
+            transition: transform 0.2s;
+        }
+        .view-btn { grid-column: span 2; background-color: #0d6efd; padding: 20px; }
+        .bg-green { background-color: #198754; }
+        .bg-red { background-color: #dc3545; }
+
+        .page { display: none; }
+        .active-page { display: block; }
+
+        h1 { text-align: center; margin-bottom: 25px; border-bottom: 2px solid #e0e0e0; padding-bottom: 10px; font-size: 1.5em; }
+
+        input, select { padding: 12px; border: 1px solid #ccc; border-radius: 6px; width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+        label { display: block; margin-top: 10px; font-weight: 600; }
+
+        .generate-btn { background-color: #007bff; color: white; padding: 15px; border: none; border-radius: 6px; cursor: pointer; width: 100%; font-size: 1em; }
+
+        #result_area { margin-top: 20px; padding: 20px; border: 2px solid #198754; background-color: #e6ffed; border-radius: 8px; text-align: center; }
+        #barcode_canvas { max-width: 90%; height: 70px; margin: 10px auto; display: block; }
+        
+        .stock-table { width: 100%; border-collapse: collapse; font-size: 0.75em; min-width: 450px; margin-top: 15px; }
+        .stock-table th, .stock-table td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        .stock-table th { background-color: #f8f9fa; }
+        
+        #reader { width: 100%; border-radius: 8px; background: #000; }
+        #scan_status { margin-top: 20px; padding: 15px; border-radius: 8px; font-weight: bold; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <audio id="beepAudio" preload="auto">
+        <source src="https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3" type="audio/mpeg">
+    </audio>
+
+    <div class="container">
+        
+        <div id="page-login" class="page active-page">
+            <div class="logo-area"><img src="https://raw.githubusercontent.com/Dida9791/negm-logo/refs/heads/main/negm%20logo.svg"></div>
+            <h1>Secure Login</h1>
+            <div id="login-form">
+                <input type="text" id="username" class="login-input" placeholder="Username">
+                <input type="password" id="password" class="login-input" placeholder="Password">
+                <button class="login-btn" onclick="checkLogin()">Login</button>
+                <p id="login-error" style="color:red; display:none; margin-top:10px;">Invalid Credentials!</p>
+            </div>
+        </div>
+
+        <div id="page-home" class="page">
+            <div class="logo-area"><img src="https://raw.githubusercontent.com/Dida9791/negm-logo/refs/heads/main/negm%20logo.svg"></div>
+            <h1>Inventory System</h1>
+            <div class="dashboard">
+                <button class="dash-btn bg-green" onclick="showPage('page-input')">INPUT</button>
+                <button class="dash-btn bg-red" onclick="startScannerPage()">OUTPUT</button>
+                <button class="dash-btn view-btn" onclick="fetchStock()">VIEW STOCK</button>
+                <button class="dash-btn" style="grid-column: span 2; background:#6c757d; padding:10px;" onclick="location.reload()">Logout</button>
+            </div>
+        </div>
+
+        <div id="page-input" class="page">
+            <button class="back-btn" onclick="showPage('page-home')">← Back</button>
+            <h1>Generate SKU</h1>
+            <label>Year:</label><input type="text" id="year" placeholder="25">
+            <label>Collection:</label><input type="text" id="collection">
+            <label>Design:</label><input type="text" id="design">
+            <label>Color:</label><input type="text" id="color">
+            <label>Size:</label>
+            <select id="size">
+                <option value="S">S</option><option value="M">M</option><option value="L">L</option><option value="XL">XL</option>
+            </select>
+            <label>Quantity:</label><input type="number" id="quantity">
+            <button class="generate-btn" id="saveBtn" onclick="generateSKU()">Generate & Save</button>
+            <div id="result_area" style="display:none;">
+                <span id="sku_result" style="font-weight:bold;"></span>
+                <svg id="barcode_canvas"></svg>
+            </div>
+        </div>
+
+        <div id="page-output" class="page">
+            <button class="back-btn" onclick="stopScanner()">← Back</button>
+            <div id="reader"></div>
+            <div id="scan_status">Ready...</div>
+        </div>
+
+        <div id="page-view" class="page">
+            <button class="back-btn" onclick="showPage('page-home')">← Back</button>
+            <h1>Stock Levels</h1>
+            <div id="stock_list">Loading...</div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwF3QFughdTOp1qKzvdBVYengJu0tuCkHcNREe1CDtUE2y3yh1IoALsZAqqZTvteS-d/exec";
+        const ADMIN_USER = "NEGM"; // اسم المستخدم
+        const ADMIN_PASS = "NEGM2025"; // كلمة المرور
+
+        let html5QrCode;
+        let lastScanned = '';
+
+        function checkLogin() {
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            if(u === ADMIN_USER && p === ADMIN_PASS) {
+                showPage('page-home');
+            } else {
+                document.getElementById('login-error').style.display = 'block';
+            }
+        }
+
+        function showPage(p) {
+            document.querySelectorAll('.page').forEach(page => page.classList.remove('active-page'));
+            document.getElementById(p).classList.add('active-page');
+        }
+
+        function getCode(name) {
+            const parts = name.trim().split(/\s+/).filter(p => p.length > 0);
+            if (parts.length >= 2) return (parts[0][0] + parts[0].slice(-1) + parts[1].substring(0, 3)).toUpperCase();
+            return parts.length === 1 ? parts[0].substring(0, 3).toUpperCase() : "UNK";
+        }
+
+        function generateSKU() {
+            const year = document.getElementById('year').value;
+            const desg_raw = document.getElementById('design').value;
+            const size = document.getElementById('size').value;
+            const qty = document.getElementById('quantity').value;
+
+            if (year && desg_raw && qty) {
+                const sku = `${year}-${getCode(desg_raw)}-${size}`;
+                const btn = document.getElementById('saveBtn');
+                btn.innerText = "Saving..."; btn.disabled = true;
+
+                fetch(SCRIPT_URL, {
+                    method: "POST", mode: "no-cors",
+                    body: JSON.stringify({
+                        action: "insert", sku: sku, year: year, collection: document.getElementById('collection').value,
+                        design: desg_raw, color: document.getElementById('color').value, size: size, quantity: qty
+                    })
+                }).then(() => {
+                    document.getElementById('sku_result').textContent = sku;
+                    document.getElementById('result_area').style.display = 'block';
+                    JsBarcode("#barcode_canvas", sku, { format: "CODE128", displayValue: true });
+                    btn.innerText = "Saved ✅";
+                    setTimeout(() => { btn.innerText = "Generate & Save"; btn.disabled = false; }, 2000);
+                });
+            } else { alert("Fill fields!"); }
+        }
+
+        function fetchStock() {
+            showPage('page-view');
+            const list = document.getElementById('stock_list');
+            list.innerHTML = "Fetching...";
+            fetch(SCRIPT_URL + "?action=read")
+            .then(res => res.json())
+            .then(data => {
+                let html = '<div style="overflow-x:auto;"><table class="stock-table"><tr><th>SKU</th><th>Coll.</th><th>Design</th><th>Size</th><th>Stock</th></tr>';
+                data.forEach(row => {
+                    html += `<tr><td>${row.sku}</td><td>${row.coll}</td><td>${row.desg}</td><td>${row.size}</td><td style="font-weight:bold;color:#198754">${row.qty}</td></tr>`;
+                });
+                html += '</table></div>';
+                list.innerHTML = html;
+            });
+        }
+
+        function startScannerPage() {
+            showPage('page-output');
+            html5QrCode = new Html5Qrcode("reader");
+            html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (txt) => {
+                if (txt !== lastScanned) {
+                    lastScanned = txt;
+                    handleScan(txt);
+                    setTimeout(() => lastScanned = '', 3000);
+                }
+            });
+        }
+
+        function handleScan(sku) {
+            const status = document.getElementById('scan_status');
+            status.innerText = "Deducting...";
+            fetch(SCRIPT_URL, {
+                method: "POST",
+                body: JSON.stringify({ action: "deduct", sku: sku })
+            }).then(res => res.text()).then(result => {
+                if (result !== "NotFound") {
+                    document.getElementById('beepAudio').play();
+                    status.innerText = `✅ DEDUCTED: ${sku} (${result} left)`;
+                } else { status.innerText = "⚠️ NOT FOUND"; }
+            });
+        }
+
+        function stopScanner() { if(html5QrCode) html5QrCode.stop().finally(() => showPage('page-home')); }
+    </script>
+</body>
+</html>
